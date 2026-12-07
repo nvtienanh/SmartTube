@@ -29,6 +29,7 @@ import com.liskovsoft.smartyoutubetv2.common.prefs.NetworkData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerTweaksData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.SearchData;
+import com.liskovsoft.smartyoutubetv2.common.prefs.SubscribedChannelData;
 import com.liskovsoft.smartyoutubetv2.common.proxy.ProxyManager;
 import com.liskovsoft.smartyoutubetv2.common.proxy.WebProxyDialog;
 import com.liskovsoft.smartyoutubetv2.common.utils.AppDialogUtil;
@@ -803,6 +804,9 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
             BrowsePresenter.instance(getContext()).enableSection(MediaGroup.TYPE_USER_PLAYLISTS, true);
             BrowsePresenter.instance(getContext()).enableSection(MediaGroup.TYPE_SUBSCRIPTIONS, true);
             BrowsePresenter.instance(getContext()).enableSection(MediaGroup.TYPE_CHANNEL_UPLOADS, true);
+            if (SubscribedChannelData.instance(getContext()).isSubscribedOnlyEnabled()) {
+                SubscribedChannelData.instance(getContext()).sync();
+            }
         } else {
             // apply default tweaks
             mMainUIData.setTopButtonEnabled(MainUIData.TOP_BUTTON_DEFAULT);
@@ -847,8 +851,25 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
 
     private void showChildModeSettingsDialog() {
         AppDialogPresenter dialog = AppDialogPresenter.instance(getContext());
+        SubscribedChannelData subscribedData = SubscribedChannelData.instance(getContext());
 
         List<OptionItem> options = new ArrayList<>();
+
+        options.add(UiOptionItem.from(getContext().getString(R.string.child_mode_subscribed_only),
+                getContext().getString(R.string.child_mode_subscribed_only_desc),
+                option -> {
+                    subscribedData.setSubscribedOnlyEnabled(option.isSelected());
+                    if (option.isSelected()) {
+                        syncSubscribedChannelsWithFeedback(subscribedData);
+                    } else {
+                        BrowsePresenter.instance(getContext()).refresh(false);
+                    }
+                },
+                subscribedData.isSubscribedOnlyEnabled()));
+
+        options.add(UiOptionItem.from(getContext().getString(R.string.child_mode_sync_subscribed_channels),
+                getContext().getString(R.string.child_mode_sync_subscribed_channels_desc),
+                option -> syncSubscribedChannelsWithFeedback(subscribedData)));
 
         options.add(UiOptionItem.from(getContext().getString(R.string.block_keywords),
                 getContext().getString(R.string.block_keywords_desc),
@@ -878,6 +899,35 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
 
         dialog.appendCheckedCategory(getContext().getString(R.string.child_mode_settings), options);
         dialog.showDialog();
+    }
+
+    private void syncSubscribedChannelsWithFeedback(SubscribedChannelData subscribedData) {
+        MessageHelpers.showMessage(getContext(), R.string.wait_data_loading);
+        subscribedData.sync(new SubscribedChannelData.SyncCallback() {
+            @Override
+            public void onSyncComplete(int channelCount, boolean signedIn) {
+                if (getContext() == null) {
+                    return;
+                }
+                if (signedIn) {
+                    MessageHelpers.showMessage(getContext(),
+                            getContext().getString(R.string.child_mode_subscribed_channels_synced, channelCount));
+                } else {
+                    MessageHelpers.showLongMessage(getContext(), R.string.child_mode_subscribed_only_sign_in_required);
+                }
+                BrowsePresenter.instance(getContext()).refresh(false);
+            }
+
+            @Override
+            public void onSyncError(Throwable error) {
+                if (getContext() == null) {
+                    return;
+                }
+                String msg = error != null && error.getMessage() != null ? error.getMessage() : "";
+                MessageHelpers.showLongMessage(getContext(), msg);
+                BrowsePresenter.instance(getContext()).refresh(false);
+            }
+        });
     }
 
     private void showPasswordDialog(AppDialogPresenter settingsPresenter, Runnable onSuccess) {

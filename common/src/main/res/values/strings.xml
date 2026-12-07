@@ -530,7 +530,14 @@
     <string name="child_mode">Child mode</string>
     <string name="child_mode_desc">In this mode, the user can\'t use search or see any suggested content. The settings page will be password protected.</string>
     <string name="child_mode_settings">Child mode content filter settings</string>
-    <string name="child_mode_settings_desc">Configure blocked keywords, allowed languages, and livestream blocking for child mode</string>
+    <string name="child_mode_settings_desc">Configure subscribed-only filter, blocked keywords, allowed languages, and livestream blocking for child mode</string>
+    <string name="child_mode_subscribed_only">Only show videos from subscribed channels</string>
+    <string name="child_mode_subscribed_only_desc">Hide and block videos from unsubscribed channels across all sections when Child mode is active</string>
+    <string name="child_mode_sync_subscribed_channels">Sync subscribed channels now</string>
+    <string name="child_mode_sync_subscribed_channels_desc">Refresh the cached list of subscribed channels used by Child mode</string>
+    <string name="child_mode_subscribed_channels_synced">Synced %d subscribed channels</string>
+    <string name="child_mode_subscribed_only_sign_in_required">Sign in required to sync subscribed channels</string>
+    <string name="child_mode_subscribed_only_blocked">Blocked in Child mode: channel is not subscribed</string>
     <string name="lost_setting_warning">The app settings will be changed. Make sure that you created a backup of the settings.</string>
     <string name="player_button_long_click">Long press this button for additional options</string>
     <string name="pause_history">Pause history</string>

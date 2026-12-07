@@ -3,12 +3,14 @@ package com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs;
 import android.content.Context;
 
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
+import com.liskovsoft.smartyoutubetv2.common.R;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.ChannelUploadsPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.SearchPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.base.BasePresenter;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
+import com.liskovsoft.smartyoutubetv2.common.prefs.SubscribedChannelData;
 import com.liskovsoft.smartyoutubetv2.common.utils.LoadingManager;
 
 public class VideoActionPresenter extends BasePresenter<Void> {
@@ -31,6 +33,10 @@ public class VideoActionPresenter extends BasePresenter<Void> {
         if (item.hasVideo() && !item.isBadgePlaylistInChannel()) {
             PlaybackPresenter.instance(getContext()).openVideo(item);
         } else if (item.hasChannel() || (item.belongsToChannelUploads() && item.hasNestedItems())) {
+            if (SubscribedChannelData.isFilterActive(getContext()) && !isChannelAllowed(item)) {
+                MessageHelpers.showLongMessage(getContext(), R.string.child_mode_subscribed_only_blocked);
+                return;
+            }
             MediaServiceManager.chooseChannelPresenter(getContext(), item);
         } else if (item.hasPlaylist() || item.hasNestedItems()) {
             if (item.belongsToMusic()) {
@@ -57,5 +63,17 @@ public class VideoActionPresenter extends BasePresenter<Void> {
         },
         e -> LoadingManager.showLoading(getContext(), false),
         () -> LoadingManager.showLoading(getContext(), false));
+    }
+
+    private boolean isChannelAllowed(Video item) {
+        if (!SubscribedChannelData.isSignedIn()) {
+            return false;
+        }
+
+        if (item.isSubscribed || item.belongsToChannelUploads()) {
+            return true;
+        }
+
+        return SubscribedChannelData.instance(getContext()).isChannelSubscribed(item.channelId, item.getAuthor());
     }
 }

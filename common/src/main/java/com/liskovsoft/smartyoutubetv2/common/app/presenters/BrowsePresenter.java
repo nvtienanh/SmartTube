@@ -42,6 +42,7 @@ import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager.AccountChangeListener;
 import com.liskovsoft.smartyoutubetv2.common.prefs.AccountsData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.BlockedChannelData;
+import com.liskovsoft.smartyoutubetv2.common.prefs.SubscribedChannelData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 
@@ -267,8 +268,29 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     }
 
     private void initLocalGridMapping() {
-        mLocalGridMappings.put(MediaGroup.TYPE_PLAYBACK_QUEUE, () -> Playlist.instance().getAllReversed());
+        mLocalGridMappings.put(MediaGroup.TYPE_PLAYBACK_QUEUE, this::getPlaybackQueueVideos);
         mLocalGridMappings.put(MediaGroup.TYPE_BLOCKED_CHANNELS, this::getBlockedChannels);
+    }
+
+    private List<Video> getPlaybackQueueVideos() {
+        List<Video> allVideos = Playlist.instance().getAllReversed();
+        if (allVideos == null || !SubscribedChannelData.isFilterActive(getContext())) {
+            return allVideos;
+        }
+
+        if (!SubscribedChannelData.isSignedIn()) {
+            return new ArrayList<>();
+        }
+
+        SubscribedChannelData subscribedData = SubscribedChannelData.instance(getContext());
+        List<Video> filtered = new ArrayList<>();
+        for (Video video : allVideos) {
+            if (video != null && (video.isSubscribed || video.belongsToSubscriptions() ||
+                    subscribedData.isChannelSubscribed(video.channelId, video.getAuthor()))) {
+                filtered.add(video);
+            }
+        }
+        return filtered;
     }
 
     private List<Video> getBlockedChannels() {
@@ -779,6 +801,9 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
 
         // Stay on the same group in case of multiple subscribe calls
         VideoGroup baseGroup = VideoGroup.from(section, column);
+        if (section.getId() == MediaGroup.TYPE_CHANNEL_UPLOADS && column == 1) {
+            baseGroup.setSubscribedChannelContext(true);
+        }
         baseGroup.setAction(VideoGroup.ACTION_REPLACE);
         getView().updateSection(baseGroup);
 
@@ -797,6 +822,10 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                                 Log.e(TAG, "Browse view has been unloaded from the memory. Low RAM?");
                                 getViewManager().startView(BrowseView.class);
                                 return;
+                            }
+
+                            if (section.getId() == MediaGroup.TYPE_CHANNEL_UPLOADS && column <= 0) {
+                                SubscribedChannelData.instance(getContext()).addChannelsFromGroup(mediaGroup);
                             }
 
                             VideoGroup videoGroup = VideoGroup.from(baseGroup, mediaGroup);

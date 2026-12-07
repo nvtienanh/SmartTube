@@ -1,5 +1,7 @@
 package com.liskovsoft.smartyoutubetv2.common.app.models.data;
 
+import android.content.Context;
+
 import com.liskovsoft.mediaserviceinterfaces.data.ChapterItem;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
@@ -12,6 +14,7 @@ import com.liskovsoft.smartyoutubetv2.common.prefs.AllowedLanguageData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.BlockedChannelData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.BlockedKeywordData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData;
+import com.liskovsoft.smartyoutubetv2.common.prefs.SubscribedChannelData;
 import com.liskovsoft.youtubeapi.service.internal.MediaServiceData;
 
 import java.util.ArrayList;
@@ -44,6 +47,7 @@ public class VideoGroup {
     private int mPosition = -1;
     private int mAction = ACTION_APPEND;
     private int mType = -1;
+    private boolean mIsSubscribedChannelContext;
     public boolean isQueue;
 
     public static VideoGroup from(BrowseSection section) {
@@ -52,6 +56,10 @@ public class VideoGroup {
 
     public static VideoGroup from(MediaGroup mediaGroup) {
         return from(mediaGroup, (BrowseSection) null);
+    }
+
+    public static VideoGroup from(MediaGroup mediaGroup, boolean isSubscribedChannelContext) {
+        return from(mediaGroup, null, -1, isSubscribedChannelContext);
     }
 
     public static VideoGroup from(BrowseSection section, int groupPosition) {
@@ -101,9 +109,14 @@ public class VideoGroup {
     }
 
     public static VideoGroup from(MediaGroup mediaGroup, BrowseSection section, int groupPosition) {
+        return from(mediaGroup, section, groupPosition, false);
+    }
+
+    public static VideoGroup from(MediaGroup mediaGroup, BrowseSection section, int groupPosition, boolean isSubscribedChannelContext) {
         VideoGroup videoGroup = new VideoGroup();
         videoGroup.mSection = section;
         videoGroup.mPosition = groupPosition;
+        videoGroup.mIsSubscribedChannelContext = isSubscribedChannelContext;
         videoGroup.mVideos = new ArrayList<>();
         videoGroup.mMediaGroup = mediaGroup;
         videoGroup.mTitle = mediaGroup != null && mediaGroup.getTitle() != null ?
@@ -282,6 +295,14 @@ public class VideoGroup {
         return getMediaGroup() != null ? getMediaGroup().getNextPageKey() : null;
     }
 
+    public boolean isSubscribedChannelContext() {
+        return mIsSubscribedChannelContext;
+    }
+
+    public void setSubscribedChannelContext(boolean isSubscribedChannelContext) {
+        mIsSubscribedChannelContext = isSubscribedChannelContext;
+    }
+
     /**
      * Lightweight copy (without nested videos)
      */
@@ -290,6 +311,7 @@ public class VideoGroup {
         videoGroup.mId = mId;
         videoGroup.mTitle = mTitle;
         videoGroup.mPosition = mPosition;
+        videoGroup.mIsSubscribedChannelContext = mIsSubscribedChannelContext;
 
         return videoGroup;
     }
@@ -458,7 +480,7 @@ public class VideoGroup {
     }
 
     public void add(int idx, Video video) {
-        if (video == null || video.isEmpty() || isChannelBlocked(video) || isKeywordBlocked(video) || isLanguageBlocked(video) || isLiveOrUpcomingBlocked(video) || isWatchedSuggestion(video)) {
+        if (video == null || video.isEmpty() || isChannelBlocked(video) || isUnsubscribedChannelBlocked(video) || isKeywordBlocked(video) || isLanguageBlocked(video) || isLiveOrUpcomingBlocked(video) || isWatchedSuggestion(video)) {
             return;
         }
 
@@ -496,6 +518,57 @@ public class VideoGroup {
         String channelName = video.getAuthor();
 
         return blockedChannelData.containsChannel(channelId, channelName);
+    }
+
+    private boolean isUnsubscribedChannelBlocked(Video video) {
+        if (video == null || video.isChapter) {
+            return false;
+        }
+
+        Context context = GlobalPreferences.context();
+        if (context == null || !SubscribedChannelData.isFilterActive(context)) {
+            return false;
+        }
+
+        if (!SubscribedChannelData.isSignedIn()) {
+            return true;
+        }
+
+        int type = getType();
+
+        // Subscriptions feed is already restricted by YouTube to subscribed channels
+        if (type == MediaGroup.TYPE_SUBSCRIPTIONS) {
+            return false;
+        }
+
+        // Channels section column 0 displays the user's subscribed channels
+        if (type == MediaGroup.TYPE_CHANNEL_UPLOADS && video.isChannel()) {
+            return false;
+        }
+
+        // Allow playlist container cards in User Playlists so playlists can be opened;
+        // individual videos inside playlists are still strictly filtered
+        if (type == MediaGroup.TYPE_USER_PLAYLISTS && !video.hasVideo() && video.hasPlaylist()) {
+            return false;
+        }
+
+        if (video.isSubscribed) {
+            return false;
+        }
+
+        String channelId = video.channelId;
+        String channelName = video.getAuthor();
+
+        // Upload cards inside a verified subscribed channel often omit author text
+        // (secondTitle starts with view count/time like "1.4M views" before group is attached)
+        if (mIsSubscribedChannelContext && channelId == null) {
+            boolean hasExplicitAuthor = video.author != null && !Helpers.startsWith(video.author, "@");
+            if (!hasExplicitAuthor && (channelName == null || channelName.isEmpty() || Helpers.isNumeric(channelName.substring(0, 1)))) {
+                return false;
+            }
+        }
+
+        return !SubscribedChannelData.instance(context).isChannelSubscribed(channelId, channelName);
     }
 
     private boolean isKeywordBlocked(Video video) {

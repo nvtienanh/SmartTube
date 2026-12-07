@@ -38,6 +38,7 @@ import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
 import com.liskovsoft.smartyoutubetv2.common.misc.ScreensaverManager;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.SearchData;
+import com.liskovsoft.smartyoutubetv2.common.prefs.SubscribedChannelData;
 import com.liskovsoft.smartyoutubetv2.common.utils.AppDialogUtil;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
@@ -1025,8 +1026,10 @@ public class PlayerUIController extends BasePlayerController {
 
         if (buttonState == PlayerUI.BUTTON_OFF) {
             callMediaItemObservable(mMediaItemService::subscribeObserve);
+            SubscribedChannelData.instance(getContext()).addChannel(getVideo().channelId, getVideo().getAuthor());
         } else {
             callMediaItemObservable(mMediaItemService::unsubscribeObserve);
+            SubscribedChannelData.instance(getContext()).removeChannel(getVideo().channelId, getVideo().getAuthor());
         }
 
         getVideo().isSubscribed = buttonState == PlayerUI.BUTTON_OFF;
@@ -1137,6 +1140,7 @@ public class PlayerUIController extends BasePlayerController {
                 if (optionItem.isSelected()) {
                     MediaServiceManager.instance().setNotificationState(item, error -> MessageHelpers.showMessage(getContext(), error.getLocalizedMessage()));
                     getVideo().isSubscribed = true;
+                    SubscribedChannelData.instance(getContext()).addChannel(getVideo().channelId, getVideo().getAuthor());
                     getPlayer().setButtonState(R.id.action_subscribe, PlayerUI.BUTTON_ON);
                 }
             }, item.isSelected()));
