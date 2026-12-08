@@ -553,7 +553,14 @@
     <string name="child_mode">Chế độ trẻ em</string>
     <string name="child_mode_desc">Trong chế độ này, người dùng không thể tìm kiếm hoặc xem nội dung đề xuất. Trang cài đặt sẽ được bảo vệ bằng mật khẩu.</string>
     <string name="child_mode_settings">Cài đặt bộ lọc chế độ trẻ em</string>
-    <string name="child_mode_settings_desc">Cấu hình từ khóa bị chặn, ngôn ngữ cho phép và ẩn livestream cho chế độ trẻ em</string>
+    <string name="child_mode_settings_desc">Cấu hình lọc kênh đã đăng ký, từ khóa bị chặn, ngôn ngữ cho phép và ẩn livestream cho chế độ trẻ em</string>
+    <string name="child_mode_subscribed_only">Chỉ hiển thị video từ các kênh đã đăng ký</string>
+    <string name="child_mode_subscribed_only_desc">Ẩn và chặn video từ các kênh chưa đăng ký ở mọi mục khi bật Chế độ trẻ em</string>
+    <string name="child_mode_sync_subscribed_channels">Đồng bộ danh sách kênh đã đăng ký</string>
+    <string name="child_mode_sync_subscribed_channels_desc">Cập nhật lại danh sách kênh đã đăng ký cho Chế độ trẻ em</string>
+    <string name="child_mode_subscribed_channels_synced">Đã đồng bộ %d kênh đã đăng ký</string>
+    <string name="child_mode_subscribed_only_sign_in_required">Cần đăng nhập để đồng bộ các kênh đã đăng ký</string>
+    <string name="child_mode_subscribed_only_blocked">Bị chặn trong Chế độ trẻ em: kênh chưa được đăng ký</string>
     <string name="player_button_long_click">Giữ nút này để mở thêm tuỳ chọn</string>
     <string name="video_rotate">Xoay</string>
     <string name="live_stream_fix_4k_desc">Vô hiệu hoá việc tua lùi video phát trực tiếp. Cải thiện đáng kể hiệu suất. Độ phân giải tối đa là 4K.</string>
@@ -756,6 +763,7 @@
     <string name="prefer_sabr_live_desc">Phát trực tiếp SABR thử nghiệm. Chỉ bật nếu bạn gặp sự cố với phát trực tiếp thông thường.</string>
     <string name="remote_control_dial">Hiển thị trong danh sách truyền của YouTube (DIAL)</string>
     <string name="live_edge">Không bị chậm so với phát trực tiếp</string>
+    <string name="player_quick_skip_chapters">Tập tiếp theo bằng nút Lên</string>
     <plurals name="hours">
         <item quantity="other">%s giờ</item>
     </plurals>

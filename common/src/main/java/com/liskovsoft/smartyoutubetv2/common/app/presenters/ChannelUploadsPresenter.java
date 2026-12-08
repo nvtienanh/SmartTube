@@ -26,6 +26,7 @@ import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager.OnComplete;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager.OnError;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager.OnMediaGroup;
+import com.liskovsoft.smartyoutubetv2.common.prefs.SubscribedChannelData;
 
 import io.reactivex.Observable;
 import io.reactivex.disposables.Disposable;
@@ -182,6 +183,15 @@ public class ChannelUploadsPresenter extends BasePresenter<ChannelUploadsView> i
         return mChannel;
     }
 
+    private boolean isSubscribedChannelContext() {
+        if (mChannel == null || mChannel.hasPlaylist()) {
+            return false;
+        }
+
+        return mChannel.belongsToChannelUploads() ||
+                SubscribedChannelData.instance(getContext()).isChannelSubscribed(mChannel.channelId, mChannel.getAuthor());
+    }
+
     public void setChannel(Video channel) {
         mChannel = channel;
     }
@@ -268,7 +278,7 @@ public class ChannelUploadsPresenter extends BasePresenter<ChannelUploadsView> i
             return;
         }
 
-        mBaseGroup = mBaseGroup != null ? VideoGroup.from(mBaseGroup, mediaGroup) : VideoGroup.from(mediaGroup);
+        mBaseGroup = mBaseGroup != null ? VideoGroup.from(mBaseGroup, mediaGroup) : VideoGroup.from(mediaGroup, isSubscribedChannelContext());
         if (mChannel != null && TextUtils.isEmpty(mBaseGroup.getTitle())) {
             mBaseGroup.setTitle(mChannel.getTitle());
         }

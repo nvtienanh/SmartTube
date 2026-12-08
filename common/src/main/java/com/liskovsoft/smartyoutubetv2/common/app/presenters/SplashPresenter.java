@@ -27,6 +27,7 @@ import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
 import com.liskovsoft.smartyoutubetv2.common.misc.StreamReminderService;
 import com.liskovsoft.smartyoutubetv2.common.prefs.AccountsData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData;
+import com.liskovsoft.smartyoutubetv2.common.prefs.SubscribedChannelData;
 import com.liskovsoft.smartyoutubetv2.common.proxy.ProxyManager;
 import com.liskovsoft.smartyoutubetv2.common.utils.IntentExtractor;
 import com.liskovsoft.smartyoutubetv2.common.utils.SimpleEditDialog;
@@ -116,11 +117,19 @@ public class SplashPresenter extends BasePresenter<SplashView> {
     }
 
     private void runBackgroundTasks() {
-        YouTubeServiceManager.instance().refreshCacheIfNeeded(); // warm up player engine
+        YouTubeServiceManager.instance().warmUpCacheIfNeeded();
         enableHistoryIfNeeded();
+        syncSubscribedChannelsIfNeeded();
         Utils.updateChannels(getContext());
         GDriveBackupWorker.schedule(getContext());
         LocalDriveBackupWorker.schedule(getContext());
+    }
+
+    private void syncSubscribedChannelsIfNeeded() {
+        SubscribedChannelData subscribedData = SubscribedChannelData.instance(getContext());
+        if (subscribedData != null && subscribedData.isSubscribedOnlyEnabled()) {
+            subscribedData.sync();
+        }
     }
 
     private void showAccountSelectionIfNeeded() {

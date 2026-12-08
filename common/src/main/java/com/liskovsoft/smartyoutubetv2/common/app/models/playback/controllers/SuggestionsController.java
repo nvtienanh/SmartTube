@@ -29,6 +29,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter;
 import com.liskovsoft.smartyoutubetv2.common.misc.BrowseProcessorManager;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
 import com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData;
+import com.liskovsoft.smartyoutubetv2.common.prefs.SubscribedChannelData;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
 import io.reactivex.Observable;
@@ -142,6 +143,18 @@ public class SuggestionsController extends BasePlayerController {
     public void onSeekPositionChanged(long positionMs) {
         if (getPlayer() != null && getPlayer().isControlsShown()) {
             updateSeekPreviewTitle(positionMs);
+        }
+    }
+
+    public void onNextChapter() {
+        if (getPlayer() == null) {
+            return;
+        }
+
+        ChapterItem nextChapter = getNextChapter();
+        getPlayer().setPositionMs(nextChapter != null ? nextChapter.getStartTimeMs() : getPlayer().getDurationMs());
+        if (nextChapter != null) {
+            MessageHelpers.showMessage(getContext(), nextChapter.getTitle());
         }
     }
 
@@ -277,8 +290,17 @@ public class SuggestionsController extends BasePlayerController {
             return null;
         }
 
+        boolean isSubscribedOnlyActive = SubscribedChannelData.isFilterActive(getContext());
+
         Video result = null;
         Video next = Playlist.instance().getNext();
+
+        if (isSubscribedOnlyActive) {
+            while (next != null && !isAllowedBySubscribedFilter(next)) {
+                Playlist.instance().remove(next);
+                next = Playlist.instance().getNext();
+            }
+        }
 
         if (next != null) {
             next.fromQueue = true;
@@ -293,7 +315,36 @@ public class SuggestionsController extends BasePlayerController {
             result = Video.from(getVideo().nextMediaItem);
         }
 
+        if (isSubscribedOnlyActive && result != null && !isAllowedBySubscribedFilter(result)) {
+            return null;
+        }
+
         return result;
+    }
+
+    private boolean isAllowedBySubscribedFilter(Video video) {
+        if (video == null) {
+            return false;
+        }
+
+        if (!SubscribedChannelData.isSignedIn()) {
+            return false;
+        }
+
+        if (video.isSubscribed || video.belongsToSubscriptions() ||
+                (video.getGroup() != null && video.getGroup().isSubscribedChannelContext())) {
+            return true;
+        }
+
+        String channelId = video.channelId;
+        String author = video.getAuthor();
+
+        if (channelId != null || author != null) {
+            return SubscribedChannelData.instance(getContext()).isChannelSubscribed(channelId, author);
+        }
+
+        // Allow playlist stub without channel info to be authoritatively gated in VideoLoaderController
+        return video.hasPlaylist();
     }
 
     public Video getPrevious() {
@@ -471,6 +522,21 @@ public class SuggestionsController extends BasePlayerController {
         if (playlist.hasNext()) {
             List<Video> queue = playlist.getAllAfterCurrent();
 
+            if (SubscribedChannelData.isFilterActive(getContext())) {
+                List<Video> filtered = new ArrayList<>();
+                if (queue != null) {
+                    for (Video item : queue) {
+                        if (isAllowedBySubscribedFilter(item)) {
+                            filtered.add(item);
+                        }
+                    }
+                }
+                if (filtered.isEmpty()) {
+                    return;
+                }
+                queue = filtered;
+            }
+
             VideoGroup videoGroup = VideoGroup.from(queue);
             videoGroup.setTitle(getContext().getString(R.string.action_playback_queue));
             videoGroup.setId(videoGroup.getTitle().hashCode());
@@ -532,6 +598,10 @@ public class SuggestionsController extends BasePlayerController {
     }
 
     private void startChapterNotificationServiceIfNeededInt() {
+        if (getPlayer() == null) {
+            return;
+        }
+
         Utils.removeCallbacks(mChapterHandler);
 
         Pair<ChapterItem, Integer> currentChapter = getCurrentChapter();
@@ -785,8 +855,7 @@ public class SuggestionsController extends BasePlayerController {
                 option -> {
                     // return to previous dialog or close if no other dialogs in stack
                     dialogPresenter.closeDialog();
-                    ChapterItem nextChapter = getNextChapter();
-                    getPlayer().setPositionMs(nextChapter != null ? nextChapter.getStartTimeMs() : getPlayer().getDurationMs());
+                    onNextChapter();
                 }
         );
 

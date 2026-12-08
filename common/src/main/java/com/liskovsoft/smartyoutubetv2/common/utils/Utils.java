@@ -88,6 +88,7 @@ import com.liskovsoft.smartyoutubetv2.common.misc.ScreensaverManager;
 import com.liskovsoft.smartyoutubetv2.common.prefs.AllowedLanguageData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.BlockedChannelData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.BlockedKeywordData;
+import com.liskovsoft.smartyoutubetv2.common.prefs.SubscribedChannelData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.HiddenPrefs;
 import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
@@ -1362,5 +1363,6 @@ public class Utils {
         BlockedChannelData.instance(context).persistNow();
         BlockedKeywordData.instance(context).persistNow();
         AllowedLanguageData.instance(context).persistNow();
+        SubscribedChannelData.instance(context).persistNow();
     }
 }

@@ -15,6 +15,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.presenters.ChannelPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.ChannelUploadsPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.menu.VideoMenuPresenter.VideoMenuCallback;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
+import com.liskovsoft.smartyoutubetv2.common.prefs.SubscribedChannelData;
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
 import io.reactivex.disposables.Disposable;
 
@@ -164,6 +165,7 @@ public class ChannelUploadsMenuPresenter extends BaseMenuPresenter {
 
         RxHelper.disposeActions(mUnsubscribeAction);
         mUnsubscribeAction = RxHelper.execute(mItemManager.unsubscribeObserve(channelId));
+        SubscribedChannelData.instance(getContext()).removeChannel(channelId, mVideo != null ? mVideo.getAuthor() : null);
 
         if (mCallback != null) {
             mDialogPresenter.closeDialog();

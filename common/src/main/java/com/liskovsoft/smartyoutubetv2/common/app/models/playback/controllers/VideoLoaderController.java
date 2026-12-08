@@ -23,6 +23,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.VideoActionP
 import com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
+import com.liskovsoft.smartyoutubetv2.common.prefs.SubscribedChannelData;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
 
@@ -36,6 +37,7 @@ public class VideoLoaderController extends BasePlayerController {
     private SuggestionsController mSuggestionsController;
     private ErrorFixerController mErrorFixerController;
     private Disposable mFormatInfoAction;
+    private Disposable mSubscriptionCheckAction;
     private final Runnable mReloadVideo = () -> {
         getMainController().onNewVideo(getVideo());
     };
@@ -206,7 +208,100 @@ public class VideoLoaderController extends BasePlayerController {
             mPlaylist.setCurrent(item);
             getPlayer().setVideo(item);
             getPlayer().resetPlayerState();
+            if (SubscribedChannelData.isFilterActive(getContext())) {
+                checkSubscribedAndLoad(item);
+            } else {
+                loadFormatInfo(item);
+            }
+        }
+    }
+
+    private void checkSubscribedAndLoad(Video item) {
+        if (!SubscribedChannelData.isSignedIn()) {
+            handleSubscribedOnlyBlocked();
+            return;
+        }
+
+        if (item.isSubscribed || item.belongsToSubscriptions() ||
+                (item.getGroup() != null && item.getGroup().isSubscribedChannelContext())) {
             loadFormatInfo(item);
+            return;
+        }
+
+        String channelId = item.channelId;
+        String author = item.getAuthor();
+
+        if (channelId != null || author != null) {
+            if (SubscribedChannelData.instance(getContext()).isChannelSubscribed(channelId, author)) {
+                loadFormatInfo(item);
+            } else {
+                handleSubscribedOnlyBlocked();
+            }
+            return;
+        }
+
+        // Checkpoint B: No channel info yet (e.g., deep link / cast). Gate playback on authoritative metadata.
+        verifySubscribedBeforePlayback(item);
+    }
+
+    private void verifySubscribedBeforePlayback(Video item) {
+        if (getPlayer() == null || item == null || item.videoId == null) {
+            handleSubscribedOnlyBlocked();
+            return;
+        }
+
+        Utils.post(mShowProgressBar);
+        disposeActions();
+
+        ServiceManager service = YouTubeServiceManager.instance();
+        MediaItemService mediaItemManager = service.getMediaItemService();
+        mSubscriptionCheckAction = mediaItemManager.getMetadataObserve(
+                        item.videoId, item.getPlaylistId(), item.playlistIndex, item.playlistParams)
+                .subscribe(
+                        metadata -> {
+                            if (getPlayer() == null || getVideo() == null || !Helpers.equals(getVideo().videoId, item.videoId)) {
+                                return;
+                            }
+
+                            if (metadata == null) {
+                                handleSubscribedOnlyBlocked();
+                                return;
+                            }
+
+                            item.sync(metadata);
+
+                            if (metadata.isSubscribed()) {
+                                SubscribedChannelData.instance(getContext()).addChannel(metadata.getChannelId(), metadata.getAuthor());
+                                loadFormatInfo(item);
+                            } else {
+                                SubscribedChannelData.instance(getContext()).removeChannel(metadata.getChannelId(), metadata.getAuthor());
+                                handleSubscribedOnlyBlocked();
+                            }
+                        },
+                        error -> {
+                            Log.e(TAG, "verifySubscribedBeforePlayback error: %s", error.getMessage());
+                            handleSubscribedOnlyBlocked();
+                        }
+                );
+    }
+
+    private void handleSubscribedOnlyBlocked() {
+        disposeActions();
+
+        PlaybackView player = getPlayer();
+        if (player != null) {
+            player.showProgressBar(false);
+            player.setPlayWhenReady(false);
+        }
+
+        MessageHelpers.showLongMessage(getContext(), R.string.child_mode_subscribed_only_blocked);
+
+        if (player != null) {
+            if (isEmbedPlayer()) {
+                player.finish();
+            } else {
+                player.finishReally();
+            }
         }
     }
 
@@ -256,6 +351,7 @@ public class VideoLoaderController extends BasePlayerController {
         disposeActions();
 
         ServiceManager service = YouTubeServiceManager.instance();
+        service.allowRestrictedVideos(!getGeneralData().isChildModeEnabled());
         MediaItemService mediaItemManager = service.getMediaItemService();
         mFormatInfoAction = mediaItemManager.getFormatInfoObserve(video.videoId)
                 .subscribe(this::processFormatInfo,
@@ -297,7 +393,7 @@ public class VideoLoaderController extends BasePlayerController {
             // 18+ video or the video is hidden/removed
             player.showOverlay(true);
             loadNextVideo(5_000);
-        } else if (acceptAdaptiveFormats(formatInfo) && formatInfo.containsDashFormats() && !preferSabrLive(formatInfo)) {
+        } else if (acceptAdaptiveFormats(formatInfo) && formatInfo.containsDashFormats()) {
             Log.d(TAG, "Loading regular video in dash format...");
 
             if (getPlayerTweaksData().isHighBitrateFormatsEnabled() && formatInfo.hasExtendedHlsFormats()) {
@@ -377,12 +473,12 @@ public class VideoLoaderController extends BasePlayerController {
     }
 
     private boolean isActionsRunning() {
-        return RxHelper.isAnyActionRunning(mFormatInfoAction);
+        return RxHelper.isAnyActionRunning(mFormatInfoAction, mSubscriptionCheckAction);
     }
 
     private void disposeActions() {
         MediaServiceManager.instance().disposeActions();
-        RxHelper.disposeActions(mFormatInfoAction);
+        RxHelper.disposeActions(mFormatInfoAction, mSubscriptionCheckAction);
         Utils.removeCallbacks(mReloadVideo, mLoadNext, mRestartEngine, mMetadataSync);
     }
 
@@ -501,13 +597,6 @@ public class VideoLoaderController extends BasePlayerController {
             return false;
         }
 
-        // Not enough info for full length live streams
-        if (formatInfo.isLive() && formatInfo.getStartTimeMs() == 0) {
-            return false;
-        }
-
-        // Live dash url doesn't work with None buffer
-        //if (formatInfo.isLive() && (getPlayerTweaksData().isDashUrlStreamsForced() || getPlayerData().getVideoBufferType() == PlayerData.BUFFER_NONE)) {
         if (formatInfo.isLive() && getPlayerTweaksData().isDashUrlStreamsForced() && formatInfo.containsDashUrl()) {
             return false;
         }
@@ -533,6 +622,21 @@ public class VideoLoaderController extends BasePlayerController {
 
     @Override
     public void onMetadata(MediaItemMetadata metadata) {
+        if (metadata != null && SubscribedChannelData.isFilterActive(getContext())) {
+            if (!SubscribedChannelData.isSignedIn()) {
+                handleSubscribedOnlyBlocked();
+                return;
+            }
+
+            if (metadata.isSubscribed()) {
+                SubscribedChannelData.instance(getContext()).addChannel(metadata.getChannelId(), metadata.getAuthor());
+            } else {
+                SubscribedChannelData.instance(getContext()).removeChannel(metadata.getChannelId(), metadata.getAuthor());
+                handleSubscribedOnlyBlocked();
+                return;
+            }
+        }
+
         initRandomNext();
     }
 

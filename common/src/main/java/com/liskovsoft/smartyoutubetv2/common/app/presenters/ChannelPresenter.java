@@ -18,6 +18,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.menu.VideoMe
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.interfaces.VideoGroupPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.views.ChannelView;
 import com.liskovsoft.smartyoutubetv2.common.misc.BrowseProcessorManager;
+import com.liskovsoft.smartyoutubetv2.common.prefs.SubscribedChannelData;
 import com.liskovsoft.sharedutils.rx.RxHelper;
 import com.liskovsoft.smartyoutubetv2.common.utils.LoadingManager;
 import io.reactivex.Observable;
@@ -151,6 +152,11 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
             return;
         }
 
+        if (SubscribedChannelData.isFilterActive(getContext()) && !isChannelAllowed(channelId)) {
+            MessageHelpers.showLongMessage(getContext(), R.string.child_mode_subscribed_only_blocked);
+            return;
+        }
+
         disposeActions();
 
         mChannelId = channelId;
@@ -210,6 +216,14 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
     }
 
     public void updateRows(List<MediaGroup> mediaGroups) {
+        if (SubscribedChannelData.isFilterActive(getContext()) && !isChannelAllowed(getChannelId())) {
+            MessageHelpers.showLongMessage(getContext(), R.string.child_mode_subscribed_only_blocked);
+            if (getView() != null) {
+                getView().showProgressBar(false);
+            }
+            return;
+        }
+
         if (getView() == null) { // starting from outside (e.g. MediaServiceManager)
             mChannelId = null;
             mPendingGroups.add(mediaGroups);
@@ -220,18 +234,33 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
         // The view could be running in the background
         getViewManager().startView(ChannelView.class);
 
+        boolean subscribedContext = isChannelAllowed(getChannelId());
+
         for (MediaGroup mediaGroup : mediaGroups) {
             if (mediaGroup.getMediaItems() == null) {
                 Log.e(TAG, "updateRowsHeader: MediaGroup is empty. Group Name: " + mediaGroup.getTitle());
                 continue;
             }
 
-            VideoGroup group = VideoGroup.from(mediaGroup);
+            VideoGroup group = VideoGroup.from(mediaGroup, subscribedContext);
             getView().update(group);
             mBrowseProcessor.process(group);
         }
 
         getView().showProgressBar(false);
+    }
+
+    private boolean isChannelAllowed(String channelId) {
+        if (!SubscribedChannelData.isSignedIn()) {
+            return false;
+        }
+
+        if (mChannel != null && (mChannel.isSubscribed || mChannel.belongsToChannelUploads())) {
+            return true;
+        }
+
+        String channelName = mChannel != null ? mChannel.getAuthor() : null;
+        return SubscribedChannelData.instance(getContext()).isChannelSubscribed(channelId, channelName);
     }
 
     private void continueGroup(VideoGroup group) {
@@ -370,7 +399,7 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
                                     return;
                                 }
 
-                                VideoGroup replace = VideoGroup.from(mediaGroup);
+                                VideoGroup replace = VideoGroup.from(mediaGroup, isChannelAllowed(getChannelId()));
                                 replace.setId(144);
                                 replace.setPosition(0);
                                 replace.setAction(VideoGroup.ACTION_REPLACE);
@@ -396,7 +425,7 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
                         return;
                     }
 
-                    VideoGroup update = VideoGroup.from(items);
+                    VideoGroup update = VideoGroup.from(items, isChannelAllowed(getChannelId()));
 
                     if (update.isEmpty()) {
                         MessageHelpers.showMessage(getContext(), R.string.nothing_found);

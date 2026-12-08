@@ -25,6 +25,7 @@ import com.liskovsoft.smartyoutubetv2.common.prefs.BlockedChannelData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.BlockedKeywordData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerTweaksData;
+import com.liskovsoft.smartyoutubetv2.common.prefs.SubscribedChannelData;
 import com.liskovsoft.youtubeapi.service.internal.MediaServiceData;
 import com.liskovsoft.googlecommon.common.helpers.ServiceHelper;
 import com.liskovsoft.googlecommon.common.helpers.YouTubeHelper;
@@ -753,9 +754,11 @@ public final class Video {
             isLiveEnd = true;
         }
 
+        // NOTE: Skip unplayable to preserve an error message
         // NOTE: Skip upcoming (no media) because default title more informative (e.g. has scheduled time).
         // NOTE: Upcoming videos metadata wrongly reported as live
-        if (!isUpcoming || metadataTitle == null) {
+        boolean keepExistingTitle = metadataTitle != null && (isUnplayable || isUpcoming);
+        if (!keepExistingTitle) {
             metadataTitle = metadata.getTitle();
         }
         metadataSecondTitle = metadata.getSecondTitle();
@@ -858,7 +861,33 @@ public final class Video {
             return null;
         }
 
+        Context context = GlobalPreferences.context();
+        boolean isSubscribedOnlyActive = SubscribedChannelData.isFilterActive(context);
+        SubscribedChannelData subscribedChannelData = isSubscribedOnlyActive ? SubscribedChannelData.instance(context) : null;
+
         MediaItem nextVideo = metadata.getNextVideo();
+
+        if (isSubscribedOnlyActive && nextVideo != null) {
+            if (!SubscribedChannelData.isSignedIn()) {
+                nextVideo = null;
+            } else {
+                Video nextCandidate = Video.from(nextVideo);
+                if (nextCandidate == null || nextCandidate.videoId == null) {
+                    nextVideo = null;
+                } else {
+                    String nextChannelId = nextCandidate.channelId;
+                    String nextAuthor = nextCandidate.getAuthor();
+                    if (nextChannelId != null || nextAuthor != null) {
+                        if (!subscribedChannelData.isChannelSubscribed(nextChannelId, nextAuthor)) {
+                            nextVideo = null;
+                        }
+                    } else if (!hasPlaylist()) {
+                        // Fail-closed when next video lacks channel info outside a playlist
+                        nextVideo = null;
+                    }
+                }
+            }
+        }
 
         // BUGFIX: player closed after last video from the remote queue
         if (nextVideo == null && isRemote) {
@@ -866,14 +895,20 @@ public final class Video {
 
             if (suggestions != null && suggestions.size() > 1) {
                 List<MediaItem> mediaItems = suggestions.get(1).getMediaItems();
-                BlockedChannelData blockedChannelData = BlockedChannelData.instance(GlobalPreferences.context());
-                BlockedKeywordData blockedKeywordData = BlockedKeywordData.instance(GlobalPreferences.context());
-                            AllowedLanguageData allowedLanguageData = AllowedLanguageData.instance(GlobalPreferences.context());
+                BlockedChannelData blockedChannelData = BlockedChannelData.instance(context);
+                BlockedKeywordData blockedKeywordData = BlockedKeywordData.instance(context);
+                AllowedLanguageData allowedLanguageData = AllowedLanguageData.instance(context);
                 nextVideo = Helpers.findFirst(mediaItems,
                         item -> {
                             Video video = Video.from(item);
                             if (video == null || video.videoId == null) {
                                 return false;
+                            }
+                            if (isSubscribedOnlyActive) {
+                                if (!SubscribedChannelData.isSignedIn() ||
+                                        !subscribedChannelData.isChannelSubscribed(video.channelId, video.getAuthor())) {
+                                    return false;
+                                }
                             }
                             MediaServiceData mediaServiceData = MediaServiceData.instance();
                             if (mediaServiceData.isContentHidden(GeneralData.CONTENT_STREAMS_ALL) && video.isLive) {
